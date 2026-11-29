@@ -218,6 +218,67 @@ fi
     echo "El artefacto no coincide con el commit esperado" >&2
     exit 1
 }
+if [ "$is_home" -eq 0 ]; then
+    host=micalme.com
+    if [ "$env_name" = staging ]; then
+        host=dev.micalme.com
+    fi
+    runtime_dirs=(storage/app storage/logs bootstrap/cache storage/app/gutotradebot-exports)
+    for path in "${runtime_dirs[@]}"; do
+        if [ -L "$path" ]; then
+            echo "No se ajustan permisos en un directorio enlazado: $app_dir/$path" >&2
+            exit 1
+        fi
+        mkdir -p -- "$path"
+        if [ "$(stat -c %G -- "$path")" != www-data ]; then
+            chgrp www-data -- "$path"
+        fi
+        mode=$(stat -c %a -- "$path")
+        if [ "$path" = storage/app/gutotradebot-exports ]; then
+            [ "$mode" = 2770 ] || chmod 2770 -- "$path"
+        elif (( (8#$mode & 02070) != 02070 )); then
+            chmod g+rwx,g+s -- "$path"
+        fi
+    done
+
+    # Apache ejecuta la prueba como www-data y la petición se queda en el VPS.
+    (
+        probe=$(mktemp public/deploy-write-check-XXXXXXXX.php)
+        trap 'rm -f -- "$probe"' EXIT
+        cat > "$probe" <<'PHP'
+<?php
+if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
+    http_response_code(404);
+    exit;
+}
+
+foreach (['storage/app', 'storage/logs', 'bootstrap/cache', 'storage/app/gutotradebot-exports'] as $directory) {
+    $file = dirname(__DIR__).'/'.$directory.'/.'.basename(__FILE__, '.php');
+    $handle = @fopen($file, 'xb');
+    if ($handle === false) {
+        http_response_code(500);
+        error_log("Deploy: error al crear un archivo en $directory");
+        exit;
+    }
+    $written = fwrite($handle, 'ok') === 2;
+    $closed = fclose($handle);
+    $removed = @unlink($file);
+    if (!$written || !$closed || !$removed) {
+        http_response_code(500);
+        error_log("Deploy: error al escribir o borrar un archivo en $directory");
+        exit;
+    }
+}
+http_response_code(204);
+PHP
+        chgrp www-data -- "$probe"
+        chmod 0640 -- "$probe"
+        status=$(curl --noproxy '*' --silent --show-error --max-time 20 --output /dev/null \
+            --write-out '%{http_code}' --resolve "$host:443:127.0.0.1" "https://$host/${probe##*/}")
+        [ "$status" = 204 ] || { echo "$host: falló la prueba de escritura de PHP (HTTP $status)" >&2; exit 1; }
+    )
+fi
+
 backups="$home/backups/$slug-deploy"
 mkdir -p "$backups"
 chmod 700 "$backups"
@@ -266,10 +327,6 @@ rsync -a --no-group --no-times --no-perms --ignore-existing "$release/storage/" 
 
 bash deploy/deploy.sh
 if [ "$is_home" -eq 0 ]; then
-    host=micalme.com
-    if [ "$env_name" = staging ]; then
-        host=dev.micalme.com
-    fi
     status=$(curl --silent --show-error --max-time 20 --output /dev/null \
         --write-out '%{http_code}' --resolve "$host:443:127.0.0.1" "https://$host/up")
     [ "$status" = 200 ] || { echo "$host/up devolvió HTTP $status" >&2; exit 1; }
