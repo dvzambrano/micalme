@@ -4,7 +4,10 @@ namespace App\Providers;
 
 use App\Listeners\ForwardTronDealerServiceWebhook;
 use Dvzambrano\TronDealer\Events\TronDealerDepositConfirmed;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -26,6 +29,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('contact', fn (Request $request): array => [
+            Limit::perMinute(5)->by('ip:'.$request->ip()),
+            Limit::perHour(30)->by('global'),
+        ]);
+
         Event::listen(TronDealerDepositConfirmed::class, ForwardTronDealerServiceWebhook::class);
     }
 }

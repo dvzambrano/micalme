@@ -728,7 +728,10 @@
                             <div class="email">
                                 <i class="bi bi-envelope"></i>
                                 <h4>Email:</h4>
-                                <p>info@example.com</p>
+                                @php($supportEmail = config('services.contact.email') ?: config('mail.from.address'))
+                                @if (filter_var($supportEmail, FILTER_VALIDATE_EMAIL))
+                                    <p><a href="mailto:{{ $supportEmail }}">{{ $supportEmail }}</a></p>
+                                @endif
                             </div>
 
                             <div class="phone">
@@ -743,7 +746,9 @@
 
                     <div class="col-lg-8 mt-5 mt-lg-0">
 
-                        <form action="forms/contact.php" method="post" role="form" class="php-email-form">
+                        <form action="{{ route('contact.send') }}" method="post" class="php-email-form">
+                            @csrf
+                            <input type="text" name="website" hidden tabindex="-1" autocomplete="off">
                             <div class="row">
                                 <div class="col-md-6 form-group">
                                     <input type="text" name="name" class="form-control" id="name" placeholder="Your Name"
@@ -767,7 +772,15 @@
                                 <div class="error-message"></div>
                                 <div class="sent-message">Your message has been sent. Thank you!</div>
                             </div>
-                            <div class="text-center"><button type="submit">Send Message</button></div>
+                            @if (filled(config('services.turnstile.site_key')))
+                                <div class="cf-turnstile" data-sitekey="{{ config('services.turnstile.site_key') }}" data-action="contact"></div>
+                                @once
+                                    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+                                @endonce
+                            @else
+                                <p>El formulario no está disponible. Escríbenos al correo de soporte.</p>
+                            @endif
+                            <div class="text-center"><button type="submit" @disabled(blank(config('services.turnstile.site_key')))>Send Message</button></div>
                         </form>
 
                     </div>

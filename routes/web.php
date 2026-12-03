@@ -1,17 +1,18 @@
 <?php
 
 use App\Http\Controllers\BotsPanelController;
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\GoogleAuthController;
-use App\Http\Controllers\TwoFactorAuthController;
-use App\Http\Controllers\TestController;
+use App\Http\Controllers\ContactController;
 use App\Http\Controllers\FileController;
+use App\Http\Controllers\GoogleAuthController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TestController;
+use App\Http\Controllers\TwoFactorAuthController;
 use Illuminate\Support\Facades\Route;
-
 
 Route::get('/', function () {
     return view('templates.Gp.layout');
 })->name('home');
+Route::post('/contact', ContactController::class)->middleware('throttle:contact')->name('contact.send');
 
 Route::get('/dashboard', function () {
     return view('dashboard');
