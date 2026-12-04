@@ -1652,7 +1652,7 @@
             "source": {
                 "type": "git",
                 "url": "git@github.com:dvzambrano/GutoTradeBot.git",
-                "reference": "c0ff9c017b508533c05853a5f823246d4253e2d4"
+                "reference": "c95bba09827bd8c5ac3e486146698f4a15b967b4"
             },
             "require": {
                 "dvzambrano/date": "dev-main",
