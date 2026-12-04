@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
+use Illuminate\Mail\Events\MessageSending;
+use Symfony\Component\Mime\Address;
+
 class AppServiceProvider extends ServiceProvider
 {
     /**
@@ -29,11 +32,40 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(MessageSending::class, $this->suppressHardBouncedRecipients(...));
+
         RateLimiter::for('contact', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),
             Limit::perHour(30)->by('global'),
         ]);
 
         Event::listen(TronDealerDepositConfirmed::class, ForwardTronDealerServiceWebhook::class);
+    }
+
+    private function suppressHardBouncedRecipients(MessageSending $event): ?bool
+    {
+        $path = config('mail.hard_bounce_file', '/var/lib/mical-mail-safety/hard-bounces.json');
+        $json = is_readable($path) ? @file_get_contents($path) : false;
+        $suppressed = $json === false ? null : json_decode($json, true);
+
+        if (! is_array($suppressed) || $suppressed === []) {
+            return null;
+        }
+
+        $keepRecipient = static fn (Address $address): bool => ! isset(
+            $suppressed[hash('sha256', strtolower($address->getAddress()))]
+        );
+        $message = $event->message;
+        $to = array_values(array_filter($message->getTo(), $keepRecipient));
+        $cc = array_values(array_filter($message->getCc(), $keepRecipient));
+        $bcc = array_values(array_filter($message->getBcc(), $keepRecipient));
+
+        if ($to === [] && $cc === [] && $bcc === []) {
+            return false;
+        }
+
+        $message->to(...$to)->cc(...$cc)->bcc(...$bcc);
+
+        return null;
     }
 }

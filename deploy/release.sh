@@ -287,7 +287,10 @@ env_value() { grep -E "^$1=" .env | tail -n1 | cut -d= -f2- | sed -e 's/^"\(.*\)
 # Solo la base central (usuarios, bots, cache, jobs): las bases de los
 # tenants tienen sus propias credenciales y el deploy no las toca.
 db=$(env_value DB_DATABASE)
+queue_table=$(env_value DB_QUEUE_TABLE || true)
 MYSQL_PWD=$(env_value DB_PASSWORD) mysqldump --single-transaction --no-tablespaces \
+    --ignore-table-data="$db.${queue_table:-jobs}" --ignore-table-data="$db.failed_jobs" \
+    --ignore-table-data="$db.job_batches" \
     -h "$(env_value DB_HOST)" -u "$(env_value DB_USERNAME)" "$db" \
     | gzip > "$backups/$env_name-$db-before-deploy-$stamp.sql.gz"
 chmod 600 "$backups/$env_name".env.bak-"$stamp" "$backups/$env_name-$db-before-deploy-$stamp.sql.gz"

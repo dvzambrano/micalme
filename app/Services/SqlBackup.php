@@ -33,6 +33,14 @@ class SqlBackup
             }
             if ($tables === []) {
                 $arguments[] = '--routines';
+                $queueTables = [
+                    config('queue.connections.database.table', 'jobs'),
+                    config('queue.failed.table', 'failed_jobs'),
+                    config('queue.batching.table', 'job_batches'),
+                ];
+                foreach ($queueTables as $table) {
+                    $arguments[] = '--ignore-table-data='.$connection['database'].'.'.$table;
+                }
             }
 
             $process = new Process(
