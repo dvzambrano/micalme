@@ -9,3 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('database:backup')->dailyAt('03:15')->withoutOverlapping(30);
+
+\Illuminate\Support\Facades\Schedule::call(fn () => app(\App\Services\RegistrationIpControls::class)->prune())->daily();

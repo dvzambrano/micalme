@@ -9,6 +9,13 @@
                 <span>Dashboard</span>
             </a>
         </li><!-- End Dashboard Nav -->
+        @if (auth()->user()?->isAdmin())
+            <li class="nav-item">
+                <a class="nav-link" href="{{ route('admin.registration-ips.index') }}">
+                    <i class="bi bi-shield-check"></i><span>{{ __('registration_ips.title') }}</span>
+                </a>
+            </li>
+        @endif
 
         <li class="nav-item">
             <a class="nav-link collapsed" data-bs-target="#components-nav" data-bs-toggle="collapse" href="#">

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\RegistrationIpControls;
 use App\Listeners\ForwardTronDealerServiceWebhook;
 use Dvzambrano\TronDealer\Events\TronDealerDepositConfirmed;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -33,6 +34,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(MessageSending::class, $this->suppressHardBouncedRecipients(...));
+
+        RateLimiter::for('registration', function (Request $request): array {
+            $ip = RegistrationIpControls::normalize($request->ip());
+
+            return [
+                Limit::perHour(3)->by('registration-hour:'.$ip),
+                Limit::perDay(4)->by('registration-day:'.$ip),
+            ];
+        });
 
         RateLimiter::for('contact', fn (Request $request): array => [
             Limit::perMinute(5)->by('ip:'.$request->ip()),

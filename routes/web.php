@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\RegistrationIpController;
 use App\Http\Controllers\BotsPanelController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\FileController;
@@ -68,3 +69,8 @@ Route::get('/test/{name?}', [TestController::class, 'test'])->name('test-byname'
 // del paquete, vía su propio RouteServiceProvider) — nada que registrar aquí.
 
 Route::get('/report/{format}/{name}', [FileController::class, 'renderAndDestroy'])->name('report-byname');
+
+Route::middleware(['auth', 'verified', '2fa', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/registration-ips', [RegistrationIpController::class, 'index'])->name('registration-ips.index');
+    Route::delete('/registration-ips', [RegistrationIpController::class, 'destroy'])->name('registration-ips.destroy');
+});

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Rules\Turnstile;
+use App\Services\RegistrationIpControls;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +29,7 @@ class RegisteredUserController extends Controller
      *
      * @throws \Illuminate\Validation\ValidationException
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, RegistrationIpControls $registrationIps): RedirectResponse
     {
         $request->validate([
             'name' => ['required', ...User::NAME_RULES],
@@ -39,11 +40,11 @@ class RegisteredUserController extends Controller
             'cf-turnstile-response.required' => 'Confirma que no eres un robot.',
         ]);
 
-        $user = User::create([
+        $user = $registrationIps->register($request, fn () => User::create([
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-        ]);
+        ]), 'turnstile_passed');
 
         $user->sendEmailVerificationNotification();
 
