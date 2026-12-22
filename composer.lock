@@ -1652,7 +1652,7 @@
             "source": {
                 "type": "git",
                 "url": "git@github.com:dvzambrano/GutoTradeBot.git",
-                "reference": "643e894076c0cbf1e573ac2fc7a72d868675d58a"
+                "reference": "5f9375b3b13286b3cb9405457c7e6dc35a574c28"
             },
             "require": {
                 "dvzambrano/date": "dev-main",
@@ -1744,7 +1744,7 @@
                 }
             ],
             "description": "Paquete Laravel para gestión de pagos, capitales y remesas vía Telegram Bot. Multi-tenant, multi-idioma y listo para usar sin publicar recursos.",
-            "time": "2026-12-22T21:31:59+00:00"
+            "time": "2026-12-22T21:49:11+00:00"
         },
         {
             "name": "dvzambrano/locale",
