@@ -10,7 +10,8 @@ set -euo pipefail
 # paquetes de bots (tablas de tenant) y las crearía en la base central, y
 # `modules:migrate-seed` hace `migrate:fresh` (borra datos). Las
 # migraciones se siguen corriendo a mano por SSH, apuntando a la base y al
-# --path que correspondan.
+# --path que correspondan. release.sh verifica las de GutoTradeBot antes
+# de reemplazar el código.
 
 # Sin `config:cache`: app/ y varios paquetes dvzambrano/* leen env() en
 # runtime, que con la config cacheada devuelve null. Se limpia por si quedó

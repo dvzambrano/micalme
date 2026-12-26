@@ -25,7 +25,8 @@
 # (conserva los datos de ejecución) y deploy/deploy.sh. En el VPS, producción
 # reutiliza el artefacto que staging validó.
 #
-# Las migraciones NO corren en el deploy (ver deploy/deploy.sh).
+# Se comprueban las migraciones de GutoTradeBot antes de reemplazar el código.
+# Las migraciones se aplican por separado (ver deploy/deploy.sh).
 set -euo pipefail
 
 APP_SLUG=micalme
@@ -218,6 +219,8 @@ fi
     echo "El artefacto no coincide con el commit esperado" >&2
     exit 1
 }
+php "$release/deploy/check-bot-migrations.php" "$app_dir" "$env_name"
+
 if [ "$is_home" -eq 0 ]; then
     host=micalme.com
     if [ "$env_name" = staging ]; then
