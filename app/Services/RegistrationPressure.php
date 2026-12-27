@@ -14,66 +14,61 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RegistrationPressure
 {
+    private const REJECTED_THRESHOLD = 10;
+
+    private const REJECTED_WINDOW_SECONDS = 900;
+
+    public function __construct(private RegistrationIpControls $controls) {}
+
     public function rejectThrottled(Request $request, array $headers): Response
     {
         $ip = RegistrationIpControls::normalize($request->ip());
 
-        if ($ip !== null && RateLimiter::hit('registration-rejected:'.$ip, 900) >= 10) {
-            $created = Cache::lock('registration-cooldown-lock:'.$ip, 10)->get(function () use ($ip): ?int {
-                if ($this->remaining($ip) > 0) {
-                    return null;
-                }
-
-                $seconds = Cache::has('registration-cooldown-history:'.$ip) ? 86400 : 3600;
-                Cache::put('registration-cooldown:'.$ip, now()->timestamp + $seconds, $seconds);
-                Cache::put('registration-cooldown-history:'.$ip, true, now()->addWeek());
-                RateLimiter::clear('registration-rejected:'.$ip);
-
-                return $seconds;
-            });
-
-            if (is_int($created)) {
-                Log::warning('Registration temporarily blocked after repeated rejected attempts', [
-                    'ip' => $ip,
-                    'seconds' => $created,
-                    'threshold' => 10,
-                    'window_seconds' => 900,
-                ]);
-                rescue(function () use ($ip, $created): void {
-                    $recipients = User::query()->whereHas('role', fn ($query) => $query->where('slug', Role::ADMIN))->pluck('email');
-                    foreach ($recipients as $email) {
-                        Mail::raw("IP: {$ip}\nIntentos rechazados: 10 en 15 minutos.\nBloqueo: {$created} segundos.", function ($message) use ($email): void {
-                            $message->to($email)->subject('Micalme: registro bloqueado por intentos repetidos');
-                        });
-                    }
-                });
-                $this->rejectFor($created);
-            }
-
-            $this->rejectIfCoolingDown($ip);
+        if ($ip !== null && RateLimiter::hit('registration-rejected:'.$ip, self::REJECTED_WINDOW_SECONDS) >= self::REJECTED_THRESHOLD) {
+            $this->blockAndReject($ip);
         }
 
         throw new ThrottleRequestsException('Too Many Attempts.', null, $headers);
     }
 
+    /**
+     * Upgrade an active cooldown left by the former temporary-block policy.
+     * Expired cooldowns do not retroactively ban an otherwise unblocked IP.
+     */
     public function rejectIfCoolingDown(string $ip): void
     {
-        $seconds = $this->remaining($ip);
-        if ($seconds > 0) {
-            $this->rejectFor($seconds);
+        if ((int) Cache::get('registration-cooldown:'.$ip) > now()->timestamp) {
+            $this->blockAndReject($ip);
         }
     }
 
-    private function rejectFor(int $seconds): never
+    private function blockAndReject(string $ip): never
     {
-        throw new ThrottleRequestsException('Registration temporarily blocked.', null, [
-            'Retry-After' => (string) $seconds,
-            'X-Registration-Cooldown' => (string) $seconds,
-        ]);
-    }
+        // The database is authoritative: the ban survives cache eviction,
+        // process restart and expiration of the rate limiter window.
+        $created = $this->controls->blockPermanently($ip);
 
-    private function remaining(string $ip): int
-    {
-        return max(0, (int) Cache::get('registration-cooldown:'.$ip) - now()->timestamp);
+        Cache::forget('registration-cooldown:'.$ip);
+        Cache::forget('registration-cooldown-history:'.$ip);
+        RateLimiter::clear('registration-rejected:'.$ip);
+
+        if ($created) {
+            Log::warning('Registration permanently blocked after repeated rejected attempts', [
+                'ip' => $ip,
+                'permanent' => true,
+                'threshold' => self::REJECTED_THRESHOLD,
+                'window_seconds' => self::REJECTED_WINDOW_SECONDS,
+            ]);
+            rescue(function () use ($ip): void {
+                $recipients = User::query()->whereHas('role', fn ($query) => $query->where('slug', Role::ADMIN))->pluck('email');
+                foreach ($recipients as $email) {
+                    Mail::raw("IP: {$ip}\nIntentos rechazados: 10 en 15 minutos.\nBloqueo: PERMANENTE (sin caducidad; requiere desbloqueo administrativo).", function ($message) use ($email): void {
+                        $message->to($email)->subject('Micalme: registro bloqueado por intentos repetidos');
+                    });
+                }
+            });
+        }
+
+        abort(429, 'Registration blocked.');
     }
 }

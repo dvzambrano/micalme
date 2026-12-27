@@ -7,8 +7,10 @@ use Illuminate\Support\Carbon;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use stdClass;
 
 class RegistrationIpControls
@@ -54,6 +56,28 @@ class RegistrationIpControls
     {
         return DB::table('registration_ip_blocks')
             ->where(fn (Builder $query) => $query->where('permanent', true)->orWhere('expires_at', '>', now()));
+    }
+
+    /**
+     * Persist a registration-only ban, serialized with registrations and admin releases.
+     * Returns true only when a new permanent block is created.
+     */
+    public function blockPermanently(string $ip): bool
+    {
+        return DB::transaction(function () use ($ip): bool {
+            $state = $this->lock($ip);
+            if ($state->permanent) {
+                return false;
+            }
+
+            DB::table('registration_ip_blocks')->where('ip', $ip)->update([
+                'offenses' => (int) $state->offenses + 1,
+                'expires_at' => null,
+                'permanent' => true,
+            ]);
+
+            return true;
+        }, attempts: 3);
     }
 
     public function rejectIfBlocked(string $ip): void
@@ -115,6 +139,12 @@ class RegistrationIpControls
             DB::table('registration_ip_blocks')->where('ip', $ip)->update(['expires_at' => null, 'permanent' => false]);
             DB::table('portal_registration_events')->where('ip', $ip)->delete();
         }, attempts: 3);
+
+        // A manual release must also remove any legacy cached cooldown and
+        // rejected-attempt counter; the ordinary registration limits still apply.
+        Cache::forget('registration-cooldown:'.$ip);
+        Cache::forget('registration-cooldown-history:'.$ip);
+        RateLimiter::clear('registration-rejected:'.$ip);
 
         Log::notice('Portal registration IP block removed', ['ip' => $ip, 'admin_id' => $adminId]);
     }
