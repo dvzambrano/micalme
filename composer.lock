@@ -2180,7 +2180,7 @@
             "source": {
                 "type": "git",
                 "url": "git@github.com:dvzambrano/Safe.git",
-                "reference": "47f3254bd8258cb8635eec54fcb6167043b82947"
+                "reference": "d6cff597c927fb86920b45863aea9a5c53e9f116"
             },
             "require": {
                 "dvzambrano/filesystem": "dev-main",
@@ -2257,7 +2257,7 @@
                 "smart-account",
                 "web3"
             ],
-            "time": "2026-12-23T20:37:09+00:00"
+            "time": "2026-12-28T22:59:08+00:00"
         },
         {
             "name": "dvzambrano/security",
